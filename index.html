@@ -51,6 +51,13 @@ em{position:fixed;pointer-events:none;color:white;text-shadow:0 2px 3px #69330a;
 .pack button:disabled{filter:grayscale(1);opacity:.55;cursor:default}
 .flight{position:fixed;z-index:40;pointer-events:none;display:flex;align-items:center;gap:4px;color:white;font-size:20px;text-shadow:0 2px 4px #553012;white-space:nowrap}
 .flight img{height:100%}.flight svg{width:32px;height:32px}
+#meter{position:absolute;top:calc(max(3dvh,env(safe-area-inset-top)) + 10cqw);background:#123b62df;border:2px solid #ffe098;border-radius:5cqw;padding:1cqw 4cqw;color:white;font-size:3.6cqw;text-shadow:0 2px #16294d;overflow:hidden}
+#meter span{color:#ffe573}#meter div{height:.9cqw;background:#acff51;transform-origin:left}
+#loot{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#ffe277aa,#12223fee 46%);z-index:8}
+#loot img{width:55cqw;filter:drop-shadow(0 0 6cqw gold)}
+#loot i{position:absolute;font-size:6cqw}
+#loot strong{position:absolute;top:68%;color:#ffed85;font-size:8cqw;text-shadow:0 3px #843807}
+main:has(#loot) header{z-index:9}
 </style>
-<main><header></header><section></section><div id=grid></div><button id=hint onclick="supplies()"></button><footer></footer><aside hidden><article></article></aside></main>
+<main><header></header><div id="meter"></div><section></section><div id=grid></div><button id=hint onclick="supplies()"></button><footer></footer><aside hidden><article></article></aside></main>
 <script src=campaign.js></script><script src=game.js></script></html>

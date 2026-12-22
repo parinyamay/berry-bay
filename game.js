@@ -1,9 +1,14 @@
 const C=campaign,$=q=>document.querySelector(q),grid=$('#grid'),hint=$('#hint'),modal=$('aside')
 document.title=C.name
 document.body.style.cssText='--bay:url('+C.background+');--tile:'+C.tile
-let s={board:C.board.slice(),coins:125,energy:C.capacity,time:Date.now(),points:0,claimed:0,orders:[0,1,2],next:3,sound:true,haptic:false}
+let s={board:C.board.slice(),score:0,best:0,record:0,coins:C.startCoins,energy:C.capacity,time:Date.now(),points:0,claimed:0,orders:[0,1,2],next:3,sound:true,haptic:false}
 try{Object.assign(s,JSON.parse(localStorage.getItem(C.id)))}catch{}
-const board=s.board,save=()=>{try{localStorage.setItem(C.id,JSON.stringify(s))}catch{}}
+const home=s
+home.energy=Math.min(home.energy,C.capacity)
+s=home.run||home
+let board=s.board
+const challenge=()=>s!==home
+function save(){try{localStorage.setItem(C.id,JSON.stringify(home))}catch{}}
 const pic=(id,cls='')=>'<img class="'+cls+'" src="'+C.art+id+'.png" alt="'+(C.names[id]||'')+'">'
 const icon=n=>'<svg viewBox="0 0 50 50"><path stroke="#803c16" stroke-width="5" stroke-linejoin="round" fill="'+['#ffce19','#ffdf35','#51def6','#fe7871'][n]+'" d="'+['M21 4H40L29 20H42L15 47L21 29H8Z','M25 3L32 17L47 19L36 30L39 45L25 38L11 45L14 30L3 19L18 17Z','M25 11Q14 4 4 8V39Q15 36 25 43Q35 36 46 39V8Q36 4 25 11V42','M5 23L25 5L45 23H40V44H30V30H20V44H10V23Z'][n]+'"/><path d="'+['M24 8L14 25','M24 11L20 21L11 22','M10 15L19 17M31 17L40 15M10 23L19 25M31 25L40 23','M14 21L25 11'][n]+'" stroke="#fffad1" stroke-width="4" stroke-linecap="round"/></svg>'
 const coin='<i>$</i>',next=id=>C.chains.find(a=>a.includes(id))?.[C.chains.find(a=>a.includes(id)).indexOf(id)+1]
@@ -29,6 +34,13 @@ function burst(el,label,target){
  }
 }
 function hud(){
+ meter()
+ $('footer').innerHTML='<button onclick="book()">'+icon(2)+'Recipes</button>'+(challenge()?'<button onclick="confirmEnd()">'+icon(3)+'Finish</button>':'<button onclick="rewards()">'+pic(11)+'Rewards</button>')+'<button onclick="arena()">'+icon(1)+'Challenge</button><button onclick="settings()">'+icon(3)+'Settings</button>'
+ if(challenge()){
+  $('header').innerHTML='<button onclick="arena()">Daily</button><button onclick="supplies()">'+s.energy+' left</button><button onclick="arena()">×'+(s.peak||0)+' best</button>'
+  return
+ }
+
  $('header').innerHTML='<button onclick="rewards()">'+icon(1)+s.points+'</button><button onclick="energy()">'+icon(0)+s.energy+'<b>+</b></button><button onclick="shop()">'+coin+s.coins+'</button>'
 }
 function indices(items){
@@ -39,11 +51,12 @@ function draw(pop=-1){
  save();hud()
  $('section').innerHTML=s.orders.map((n,j)=>{
  let [p,items,c]=C.orders[n]
- return '<button class="order" onclick="order('+j+')">'+pic(12+p,'face')+'<div class="want">'+items.map(v=>pic(v)).join('')+'</div>'+(indices(items).includes(-1)?coin+' '+c:'<span class="green">Serve</span>')+'</button>'
+ return '<button class="order" onclick="order('+j+')">'+pic(12+p,'face')+'<div class="want">'+items.map(v=>pic(v)).join('')+'</div>'+(indices(items).includes(-1)?(challenge()?baseScore(items)+' pts':coin+' '+c):'<span class="green">Serve</span>')+'</button>'
  }).join('')
  grid.innerHTML=board.map((v,i)=>'<button data-index="'+i+'" aria-label="'+(C.names[v]||'Empty')+'">'+(v==null?'':pic(v)+(v===10?icon(0):''))+'</button>').join('')
  if(pop>=0)grid.children[pop].firstChild.animate([{transform:'scale(.55, .8)'},{transform:'scale(1.22,.85)'},{transform:'scale(.92,1.14)'},{transform:'scale(1)'}],350)
  select(-1)
+ if(challenge()&&!s.energy&&!possible())setTimeout(checkEnd,100)
 }
 function select(k){
  sel=k
@@ -52,6 +65,11 @@ function select(k){
  const stuck=k<0&&!hasPair()
  hint.disabled=!stuck
  hint.classList.toggle('offer',stuck)
+ if(k<0&&challenge()&&!s.energy){
+  hint.disabled=true;hint.classList.remove('offer')
+  hint.textContent='Basket empty • Merge and serve'
+  return
+ }
  hint.textContent=stuck?(board.includes(null)?'No matches • Get ingredients':'Board full • Make room'):k<0?'Drag matching treats together':C.names[v]+(next(v)!=null?'  →  '+C.names[next(v)]:'  •  Top tier')
 }
 function hasPair(){
@@ -59,8 +77,13 @@ function hasPair(){
 }
 function emptySlots(){return board.flatMap((v,i)=>v==null?[i]:[])}
 function supplies(){
+ if(challenge()){
+  if(!s.energy)return confirmEnd()
+  const room=emptySlots().length
+  return show('Daily basket',s.energy+' ingredients left<p>'+(room?[1,3,5].filter(n=>n<=room&&n<=s.energy).map(n=>btn('×'+n,'stock('+n+',true)')).join(''):'Merge or discard a treat to make room.')+'</p>')
+ }
  const free=emptySlots().length
- if(!free)return show('Make room','Serve an order or tap a treat twice to sell it for 2 coins.')
+ if(!free)return show('Make room','Serve an order or tap a treat twice to sell it for 1 coin.')
  const rows=Object.entries(C.packPrices).map(([n,c])=>{
  const option=(price,energy)=>'<button class="green" '+(free<n||price>(energy?s.energy:s.coins)?'disabled':'')+' onclick="stock('+n+','+energy+')">'+(energy?icon(0):coin)+' '+price+'</button>'
  return '<div class="pack">×'+n+option(+n,true)+option(c,false)+'</div>'
@@ -70,12 +93,13 @@ function supplies(){
 async function stock(n,useEnergy){
  const slots=emptySlots().slice(0,n),key=useEnergy?'energy':'coins'
  const price=useEnergy?n:C.packPrices[n]
- if(modal.hidden||!C.packPrices[n]||slots.length!==n||s[key]<price)return
+ if((challenge()&&!useEnergy)||modal.hidden||!C.packPrices[n]||slots.length!==n||s[key]<price)return
  if(useEnergy&&s.energy===C.capacity)s.time=Date.now()
  s[key]-=price
  const bases=C.chains.map(chain=>chain[0])
  let fruit=bases.find(v=>board.includes(v))??bases[0]
  slots.forEach((i,k)=>{
+  if(challenge()){board[i]=s.queue[C.limit-s.energy-n+k];return}
   if(k%2===0&&(k||hasPair()))fruit=bases[Math.floor(Math.random()*bases.length)]
   board[i]=fruit
  })
@@ -143,13 +167,13 @@ async function fuse(i,j,start){
  draw()
  main.inert=false
  grid.children[j].firstChild.animate(['scale(.38,.28)','scale(1.23,1.1)','scale(.91,1.08)','scale(1.04,.97)','scale(1)'].map(transform=>({transform,easing:'ease-out'})),duration*1.35)
- tone(800);burst(grid.children[j],'+'+C.mergeCoins,$('header').lastChild)
+ tone(800);burst(grid.children[j],'')
 }
 function move(i,j,start){
  let v=board[i]
  if(board[j]===10)return select(-1)
  if(v===board[j]&&next(v)!=null){
- board[j]=next(v);board[i]=null;s.coins+=C.mergeCoins;save()
+ board[j]=next(v);board[i]=null;s.merges=(s.merges||0)+1;save()
  return fuse(i,j,start)
  }else{[board[i],board[j]]=[board[j],v];draw();tone(300)}
 }
@@ -210,10 +234,10 @@ grid.onpointerup=e=>{
  if(board[i]===10)return supplies()
  if(prev>=0&&prev!==i)return move(prev,i)
  if(board[i]==null)return select(-1)
- if(prev===i)return show(C.names[i===-1?0:board[i]],pic(board[i],'big')+'<br>'+btn('Sell for 2','sell('+i+')'))
+ if(prev===i)return show(C.names[i===-1?0:board[i]],pic(board[i],'big')+'<br>'+btn(challenge()?'Discard':'Sell for 1','sell('+i+')'))
  select(i)
 }
-function sell(i){board[i]=null;s.coins+=2;closePanel();draw()}
+function sell(i){board[i]=null;if(!challenge())s.coins++;closePanel();draw()}
 const btn=(label,action)=>'<button class="green" onclick="'+action+'">'+label+'</button>'
 function show(title,body){
  modal.hidden=false;$('article').innerHTML='<h2>'+title+'</h2>'+body+'<br>'+btn('Back','closePanel()');tone()
@@ -238,9 +262,11 @@ async function fly(html,source,target,delay,side,reward=false){
 async function order(j){
  if($('main').inert||drag)return
  let [p,items,c,points]=C.orders[s.orders[j]],ids=indices(items)
- if(ids.includes(-1))return show(C.people[p]+'’s order',pic(p+12,'big')+'<p>'+items.map(v=>C.names[v]).join(' + ')+'</p>'+coin+' '+c+' • '+points+' points<br>'+btn('Recipes','book()'))
- let old=s.points
- ids.forEach(i=>board[i]=null);s.coins+=c;s.points+=points;s.orders[j]=s.next++%C.orders.length
+ if(ids.includes(-1))return show(C.people[p]+'’s order',pic(p+12,'big')+'<p>'+items.map(v=>C.names[v]).join(' + ')+'</p>'+(challenge()?baseScore(items)+' score':coin+' '+c+' • '+points+' points')+'<br>'+btn('Recipes','book()'))
+ const old=s.points
+ const previous=s.best,earned=scoreOrder(items)
+
+ ids.forEach(i=>board[i]=null);if(!challenge()){s.coins+=c;s.points+=points;}s.orders[j]=s.next++%C.orders.length
  save()
  const main=$('main'),face=$('section').children[j].querySelector('.face')
  main.inert=true
@@ -253,35 +279,154 @@ async function order(j){
   }))
   face.animate([{transform:'scale(1)'},{transform:'translateY(-9px) scale(1.13)'},{transform:'scale(1)'}],350)
   tone(720)
-  await Promise.all([fly(coin+' +'+c,face,$('header i'),0,1,true),fly(icon(1)+' +'+points,face,$('header svg'),0,-1,true)])
+  meter()
+  await fly('+'+earned,face,$('#meter'),0,0,true)
+  if(!challenge())await Promise.all([fly(coin+' +'+c,face,$('header i'),0,1,true),fly(icon(1)+' +'+points,face,$('header svg'),0,-1,true)])
  }finally{
   draw();main.inert=false
  }
  tone(970)
  for(const el of [$('header').firstChild,$('header').lastChild])el.animate([{transform:'scale(1)'},{transform:'scale(1.17)'},{transform:'scale(1)'}],320)
- if(C.milestones.some(m=>m>old&&m<=s.points))show('Chest unlocked!',pic(11,'big')+'<br>'+btn('Rewards','rewards()'))
+ if(previous&&s.score>previous&&(!challenge()||s.score-earned<=home.record))burst($('#meter'),'NEW BEST!')
+ if(!challenge()&&C.milestones.some(m=>m>old&&m<=s.points))show('Chest unlocked!',pic(11,'big')+'<br>'+btn('Rewards','rewards()'))
 }
 function rewards(){
  let m=C.milestones[s.claimed]
- show('Bay rewards',pic(11,'big')+'<p>'+s.points+' loyalty points</p>'+(m==null?'All chests collected':s.points>=m?btn('Claim '+C.bonus+' coins','claim()'):'Next chest at '+m+' points'))
+ show('Bay rewards',pic(11,'big')+'<p>'+s.points+' loyalty points</p>'+(m==null?'All chests collected':s.points>=m?btn('Claim '+C.bonuses[s.claimed]+' coins','claim()'):'Next chest at '+m+' points'))
 }
-function claim(){
- if(!(s.points>=C.milestones[s.claimed]))return
- s.claimed++;s.coins+=C.bonus;draw();closePanel();burst($('footer img'),'+'+C.bonus,$('header').lastChild);tone(990)
-}
-function energy(){show('Energy',pic(10,'big')+'<p>Tap the basket for fruit. Each tap costs 1 energy. Recover 1 every '+C.seconds+' seconds.</p>'+btn('Refill • '+C.refillCost+' coins','refill()'))}
+function energy(){show('Energy',pic(10,'big')+'<p>Tap the basket for fruit. Each tap costs 1 energy. Recover 1 every '+C.seconds+' seconds.</p>'+btn('+ '+Math.min(C.refill,C.capacity-s.energy)+' energy • '+C.refillCost+' coins','refill()'))}
 function refill(){
  if(s.energy>=C.capacity)return show('Energy full','Tap the basket to play.')
  if(s.coins<C.refillCost)return shop()
- s.energy=C.capacity;s.coins-=C.refillCost;closePanel();draw()
+ s.energy=Math.min(C.capacity,s.energy+C.refill);s.coins-=C.refillCost;closePanel();draw()
 }
-function shop(){show('Coins','Merge treats and serve orders to earn coins. Tap a treat twice to sell it.<br>'+btn('Energy','energy()'))}
+function shop(){show('Coins','Serve orders to earn coins. Tap a treat twice to sell it.<br>'+btn('Energy','energy()'))}
 function book(){show('Recipe book','Tap the basket for fruit. Drag two matching items together.'+C.chains.map(a=>'<p>'+a.map(v=>pic(v)).join('')+'</p>').join('')+'Tap Serve to deliver an order.')}
 function settings(){show(C.name,btn('Sound '+(s.sound?'on':'off'),'s.sound=!s.sound;save();settings()')+btn('Haptics '+(s.haptic?'on':'off'),'s.haptic=!s.haptic;save();settings()')+'<p>Haptics require a supported device.</p>')}
-$('footer').innerHTML='<button onclick="book()">'+icon(2)+'Recipes</button><button onclick="rewards()">'+pic(11)+'Rewards</button><button onclick="settings()">'+icon(3)+'Home</button>'
-setInterval(()=>{
+function baseScore(items){
+ return items.reduce((sum,id)=>sum+C.scores[C.chains.find(a=>a.includes(id)).indexOf(id)],0)*(items.length>1?C.multi:1)
+}
+function scoreOrder(items){
+ s.step=s.left>0?Math.min(s.step+1,C.combo.length-1):0
+ s.left=C.window
+ s.served=(s.served||0)+1
+ const multiplier=C.combo[s.step]
+ s.peak=Math.max(s.peak||0,multiplier)
+ const amount=Math.round(baseScore(items)*multiplier)
+ s.score+=amount
+ s.best=Math.max(s.score,s.best)
+ return amount
+}
+function meter(){
+ const active=s.left>0
+ $('#meter').innerHTML='SCORE '+s.score+'　<span>BEST '+s.best+'</span>'+(active?'　×'+C.combo[s.step]+'<div></div>':'')
+}
+function today(){
+ return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'}).format(new Date())
+}
+function remaining(){
+ return C.tries-(home.day===today()?home.used:0)
+}
+function arena(){
+ if(challenge())return show('Daily challenge','Serve within 20s to build a combo up to ×2. Multi-item orders earn 20% extra.<p>'+s.energy+' ingredients left • '+s.served+' served</p>'+btn('Finish round','confirmEnd()'))
+ show('Daily challenge',pic(10,'big')+'<p>'+C.limit+' ingredients • No purchases</p>Serve within 20s for up to ×2 score. Multi-item orders earn 20% extra.<p>Personal best　'+home.record+'<br>Today　'+(home.day===today()?home.daily:0)+' • '+remaining()+' attempts left</p>'+(remaining()?btn('Start challenge','startRound()'):'More at midnight in Bangkok'))
+}
+function startRound(){
+ if(challenge()||remaining()<=0)return
+ if(home.day!==today())Object.assign(home,{day:today(),daily:0,used:0})
+ home.left=0;home.used++
+ let seed=Number(home.day.replaceAll('-',''))
+ const queue=Array.from({length:C.limit},()=>{
+  seed=seed*16807%2147483647
+  return C.chains[seed%C.chains.length][0]
+ })
+ home.run=s={queue,board:C.board.slice(),orders:[0,1,2],next:3,score:0,best:home.record,served:0,merges:0,peak:0,energy:C.limit,sound:home.sound,haptic:home.haptic}
+ board=s.board;closePanel();draw()
+}
+function possible(){
+ return s.orders.some(n=>{
+  const counts=C.names.map((_,id)=>board.filter(v=>v===id).length)
+  for(const chain of C.chains){
+   let carry=0
+   for(const id of chain){
+    const available=counts[id]+carry-C.orders[n][1].filter(v=>v===id).length
+    if(available<0)return false
+    carry=Math.floor(available/2)
+   }
+  }
+  return true
+ })
+}
+function checkEnd(){
+ if(!challenge()||s.energy||possible())return
+ if($('main').inert||drag)return setTimeout(checkEnd,120)
+ finish()
+}
+function confirmEnd(){
+ show('Finish round?',s.score+' score • '+s.energy+' ingredients left<p>This ends your current attempt.</p>'+btn('Finish','finish()'))
+}
+function finish(){
+ if(!challenge()||$('main').inert)return
+ const run=s,prior=home.record
+ home.record=Math.max(prior,run.score)
+ home.daily=Math.max(home.daily,run.score)
+ home.sound=s.sound;home.haptic=s.haptic
+ delete home.run
+ s=home;board=s.board;draw()
+ show(run.score>prior?'New best!':'Round complete','<h2>'+run.score+' points</h2>Orders served　'+run.served+'<br>Highest combo　×'+run.peak+'<br>Merges　'+run.merges+'<br>Previous best　'+prior+'<p>'+remaining()+' attempts left</p>'+(remaining()?btn('Play again','startRound()'):'')+btn('Records','arena()'))
+ if(run.score>prior)burst($('article h2'),'')
+}
+async function claim(){
+ const main=$('main'),amount=C.bonuses[s.claimed]
+ if(challenge()||main.inert||!(s.points>=C.milestones[s.claimed]))return
+ main.inert=true
+ s.claimed++;s.coins+=amount;save();closePanel()
+ const layer=document.createElement('div')
+ layer.id='loot';layer.innerHTML=pic(11)
+ main.append(layer)
+ const box=layer.firstChild,origin=$('footer img').getBoundingClientRect(),r=box.getBoundingClientRect()
+ const x=r.x+r.width/2,y=innerHeight/2
+ const motion=matchMedia('(prefers-reduced-motion: reduce)').matches?.1:1
+ const play=(el,frames,ms,delay=0)=>el.animate(frames,{duration:ms*motion,delay:delay*motion,easing:'ease-in-out',fill:'both'}).finished
+ try{
+  tone(240)
+  await play(box,[{transform:'translate('+(origin.x+origin.width/2-x)+'px,'+(origin.y-y)+'px) scale(.2)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],300)
+  await play(box,[0,-6,6,-5,5,0].map(v=>({transform:'rotate('+v+'deg)'})),400)
+  box.src=C.art+'open.png'
+  tone(660);burst(box,'')
+  await play(box,[{transform:'scale(.9,.7)',filter:'brightness(2)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],280)
+  layer.insertAdjacentHTML('beforeend','<strong>+'+amount+'</strong>')
+  const target=$('header i').getBoundingClientRect(),counter=$('header').lastChild
+  let received=0
+  await Promise.all(Array.from({length:10},async(_,i)=>{
+   layer.insertAdjacentHTML('beforeend',coin)
+   const el=layer.lastChild,a=i*Math.PI/5,d=r.width*.64
+   await play(el,[{transform:'scale(0)'},{transform:'translate('+Math.cos(a)*d+'px,'+(Math.sin(a)*d-45)+'px) scale(1.2)',offset:.44},{transform:'translate('+(target.x+target.width/2-x)+'px,'+(target.y+target.height/2-y)+'px) scale(.7)'}],850,i*40)
+   el.remove();received++
+   counter.lastChild.nodeValue=s.coins-amount+Math.round(amount*received/10)
+   tone(600+i*45)
+  }))
+  await play(counter,[{transform:'scale(1)'},{transform:'scale(1.15)'},{transform:'scale(1)'}],240)
+ }finally{layer.remove();main.inert=false;draw()}
+}
+new Image().src=C.art+'open.png'
+let lastTick=Date.now()
+function tick(){
+ const now=Date.now(),dt=now-lastTick
+ lastTick=now
  if($('main').inert)return
- let n=Math.floor((Date.now()-s.time)/(C.seconds*1000))
- if(n>0&&s.energy<C.capacity){s.energy=Math.min(C.capacity,s.energy+n);s.time+=n*C.seconds*1000;hud();save()}
-},1000)
+ if(s.left>0){
+  s.left=Math.max(0,s.left-dt)
+  if(!s.left)meter()
+  else if($('#meter div'))$('#meter div').style.transform='scaleX('+s.left/C.window+')'
+ }
+ const n=Math.floor((now-home.time)/(C.seconds*1000))
+ if(n>0&&home.energy<C.capacity){
+  home.energy=Math.min(C.capacity,home.energy+n);home.time+=n*C.seconds*1000
+  if(!challenge())hud()
+  save()
+ }
+}
+setInterval(tick,100)
+addEventListener('pagehide',()=>{s.left=0;save()})
 draw()
